@@ -61,7 +61,7 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 下载完成并通过完整性检查后，安装包会保留在当前 Windows 用户目录：
 
 ```text
-%LOCALAPPDATA%\\CodexDesktopInstaller\\ChatGPT-x64.msix
+%LOCALAPPDATA%\CodexDesktopInstaller\ChatGPT-x64.msix
 ```
 
 再次运行安装器时，会先检查本地缓存，并尝试通过官方 HTTP 元数据判断是否有新版。缓存有效且没有检测到更新时，会直接复用，不重复下载。若下载中断或文件校验失败，临时文件不会被当作有效缓存。
