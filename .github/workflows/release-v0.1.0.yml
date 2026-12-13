@@ -6,37 +6,49 @@ on:
       - release/v0.1.0
 
 permissions:
+  actions: read
   contents: write
 
+concurrency:
+  group: release-v0.1.0
+  cancel-in-progress: true
+
 jobs:
-  build-and-release:
-    name: Build and publish Windows x64 release
+  publish:
+    name: Publish tested Windows x64 build
     runs-on: windows-latest
 
     steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Download the verified build artifact
+        uses: actions/download-artifact@v4
         with:
-          targets: x86_64-pc-windows-msvc
+          name: codex-desktop-installer-windows-x64
+          run-id: 49150684140
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: release-assets
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build standalone EXE
-        run: cargo build --release --target x86_64-pc-windows-msvc
-
-      - name: Generate SHA256 checksum
+      - name: Verify and prepare release assets
         shell: pwsh
         run: |
-          $exe = "target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe"
-          if (!(Test-Path $exe)) {
-            throw "Expected installer EXE was not produced."
+          $sourceExe = "release-assets/target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe"
+          $checksumFile = "release-assets/SHA256SUMS.txt"
+
+          if (!(Test-Path $sourceExe)) {
+            throw "The tested EXE was not found in the build artifact."
           }
-          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  codex-desktop-installer.exe" | Out-File -Encoding ascii SHA256SUMS.txt
+          if (!(Test-Path $checksumFile)) {
+            throw "SHA256SUMS.txt was not found in the build artifact."
+          }
+
+          $expected = ((Get-Content $checksumFile -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+          $actual = (Get-FileHash $sourceExe -Algorithm SHA256).Hash.ToLowerInvariant()
+
+          if ($actual -ne $expected) {
+            throw "SHA256 verification failed. Refusing to publish this file."
+          }
+
+          Copy-Item $sourceExe "release-assets/codex-desktop-installer.exe" -Force
+          Write-Host "Verified SHA256: $actual"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -48,5 +60,5 @@ jobs:
           make_latest: false
           fail_on_unmatched_files: true
           files: |
-            target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe
-            SHA256SUMS.txt
+            release-assets/codex-desktop-installer.exe
+            release-assets/SHA256SUMS.txt
