@@ -3,8 +3,9 @@
 use eframe::egui::{self, Color32, RichText};
 use reqwest::blocking::Client;
 use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+use zip::ZipArchive;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -34,11 +35,13 @@ struct SystemInfo {
     architecture: String,
     supported: bool,
     installed: Option<String>,
+    cached_package: bool,
 }
 
 enum Message {
     Checked(Result<SystemInfo, String>),
     Downloading(u64, Option<u64>),
+    UsingCachedPackage,
     Installing,
     Finished(Result<String, String>),
 }
@@ -47,7 +50,9 @@ enum State {
     Checking,
     Ready,
     Installed(String),
+    CheckingPackage,
     Downloading(u64, Option<u64>),
+    UsingCachedPackage,
     Installing,
     Success(String),
     Error(String),
@@ -90,7 +95,7 @@ impl Installer {
     }
 
     fn install(&mut self) {
-        self.state = State::Downloading(0, None);
+        self.state = State::CheckingPackage;
         let tx = self.tx.clone();
         thread::spawn(move || {
             let result = install_official_app(&tx);
@@ -136,6 +141,7 @@ impl Installer {
                 Message::Downloading(done, total) => {
                     self.state = State::Downloading(done, total)
                 }
+                Message::UsingCachedPackage => self.state = State::UsingCachedPackage,
                 Message::Installing => self.state = State::Installing,
                 Message::Finished(Ok(message)) => self.state = State::Success(message),
                 Message::Finished(Err(error)) => self.state = State::Error(error),
@@ -207,7 +213,11 @@ impl eframe::App for Installer {
                                 ui.add_space(35.0);
                                 ui.heading("准备就绪");
                                 ui.add_space(10.0);
-                                ui.label("将从 OpenAI 官方地址下载最新 x64 安装包。");
+                                if self.info.as_ref().map(|info| info.cached_package).unwrap_or(false) {
+                                    ui.label("已发现本地安装包缓存，验证通过后将跳过重复下载。");
+                                } else {
+                                    ui.label("将从 OpenAI 官方地址下载最新 x64 安装包。");
+                                }
                                 ui.add_space(28.0);
                                 if primary_button(ui, "立即安装") {
                                     action = Some(Action::Install);
@@ -223,6 +233,13 @@ impl eframe::App for Installer {
                                 if primary_button(ui, "打开 ChatGPT / Codex") {
                                     action = Some(Action::Launch);
                                 }
+                            }
+                            State::CheckingPackage => {
+                                ui.add_space(62.0);
+                                ui.spinner();
+                                ui.add_space(14.0);
+                                ui.heading("正在检查本地安装包…");
+                                ui.label("先验证缓存和官方版本信息，避免重复下载。");
                             }
                             State::Downloading(done, total) => {
                                 ui.add_space(35.0);
@@ -242,6 +259,13 @@ impl eframe::App for Installer {
                                 }
                                 ui.add_space(16.0);
                                 ui.label("请保持网络连接，不要关闭安装器。");
+                            }
+                            State::UsingCachedPackage => {
+                                ui.add_space(62.0);
+                                ui.spinner();
+                                ui.add_space(14.0);
+                                ui.heading("已找到完整安装包");
+                                ui.label("本次跳过下载，正在准备安装。");
                             }
                             State::Installing => {
                                 ui.add_space(65.0);
@@ -420,6 +444,10 @@ fn detect_system() -> Result<SystemInfo, String> {
         supported: build >= MIN_WINDOWS_BUILD && architecture == "x64",
         architecture,
         installed: detect_installed_version(),
+        cached_package: package_cache_paths()
+            .ok()
+            .map(|(package, _)| validate_msix(&package, false).is_ok())
+            .unwrap_or(false),
     })
 }
 
@@ -428,59 +456,196 @@ fn detect_system() -> Result<SystemInfo, String> {
     Err("此安装器仅支持 Windows。".into())
 }
 
-fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
-    #[cfg(not(windows))]
-    {
-        let _ = tx;
-        Err("此安装器仅支持 Windows。".into())
+#[cfg(windows)]
+fn package_cache_paths() -> Result<(PathBuf, PathBuf), String> {
+    let local = std::env::var("LOCALAPPDATA")
+        .map_err(|_| "无法定位当前用户的应用数据目录。".to_string())?;
+    let directory = PathBuf::from(local).join("CodexDesktopInstaller");
+    fs::create_dir_all(&directory)
+        .map_err(|e| format!("无法创建安装包缓存目录：{}", e))?;
+    let package = directory.join("ChatGPT-x64.msix");
+    let metadata = directory.join("ChatGPT-x64.msix.meta");
+    Ok((package, metadata))
+}
+
+#[cfg(windows)]
+fn validate_msix(path: &Path, verify_all_entries: bool) -> Result<(), String> {
+    let size = fs::metadata(path)
+        .map_err(|e| format!("无法读取安装包：{}", e))?
+        .len();
+    if size < 1_048_576 {
+        return Err("文件体积异常，安装包可能没有下载完整。".into());
     }
 
-    #[cfg(windows)]
+    let file = File::open(path).map_err(|e| format!("无法打开安装包：{}", e))?;
+    let mut archive = ZipArchive::new(file)
+        .map_err(|e| format!("MSIX 压缩包结构损坏：{}", e))?;
+
+    let mut manifest = String::new();
+    archive
+        .by_name("AppxManifest.xml")
+        .map_err(|_| "安装包缺少 AppxManifest.xml。".to_string())?
+        .read_to_string(&mut manifest)
+        .map_err(|e| format!("无法读取应用清单：{}", e))?;
+
+    if !manifest.contains("OpenAI.Codex") || !manifest.to_ascii_lowercase().contains("x64") {
+        return Err("安装包身份或处理器架构与预期的 OpenAI Codex x64 不匹配。".into());
+    }
+
+    let block_map_size = archive
+        .by_name("AppxBlockMap.xml")
+        .map_err(|_| "安装包缺少 AppxBlockMap.xml。".to_string())?
+        .size();
+    let signature_size = archive
+        .by_name("AppxSignature.p7x")
+        .map_err(|_| "安装包缺少 AppxSignature.p7x。".to_string())?
+        .size();
+
+    if block_map_size == 0 || signature_size == 0 {
+        return Err("安装包的完整性清单或签名文件为空。".into());
+    }
+
+    if verify_all_entries {
+        for index in 0..archive.len() {
+            let mut entry = archive
+                .by_index(index)
+                .map_err(|e| format!("读取安装包条目失败：{}", e))?;
+            io::copy(&mut entry, &mut io::sink())
+                .map_err(|e| format!("安装包内容校验失败：{}", e))?;
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(windows)]
+fn metadata_value(metadata: &Path, key: &str) -> Option<String> {
+    fs::read_to_string(metadata).ok().and_then(|text| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(&format!("{}=", key)))
+            .map(str::to_string)
+            .filter(|value| !value.is_empty())
+    })
+}
+
+#[cfg(windows)]
+fn cached_package_is_current(
+    client: &Client,
+    package: &Path,
+    metadata: &Path,
+) -> bool {
+    if validate_msix(package, false).is_err() {
+        return false;
+    }
+
+    let local_size = match fs::metadata(package) {
+        Ok(meta) => meta.len(),
+        Err(_) => return false,
+    };
+
+    // A metadata-only request checks whether OpenAI has replaced the
+    // latest-package alias. If the network is unavailable, a valid cache
+    // remains usable for an offline retry.
+    let response = match client
+        .head(PACKAGE_URL)
+        .timeout(Duration::from_secs(12))
+        .send()
     {
-        let info = detect_system()?;
-        if !info.supported {
-            return Err(format!(
-                "当前设备暂不支持：{} / {}。",
-                info.windows, info.architecture
-            ));
-        }
-        if let Some(version) = info.installed {
-            return Ok(format!("检测到官方应用已安装，版本 {}。", version));
-        }
+        Ok(response) if response.status().is_success() => response,
+        _ => return true,
+    };
 
-        let local = std::env::var("LOCALAPPDATA")
-            .map_err(|_| "无法定位当前用户的应用数据目录。".to_string())?;
-        let directory = PathBuf::from(local).join("CodexDesktopInstaller");
-        fs::create_dir_all(&directory)
-            .map_err(|e| format!("无法创建临时安装目录：{}", e))?;
-        let package = directory.join("ChatGPT-x64.msix");
+    if let Some(remote_size) = response.content_length() {
+        if remote_size != local_size {
+            return false;
+        }
+    }
 
-        let client = Client::builder()
-            .connect_timeout(Duration::from_secs(20))
-            .timeout(Duration::from_secs(600))
-            .user_agent(concat!("CodexDesktopInstaller/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .map_err(|e| format!("无法初始化下载连接：{}", e))?;
+    if let Some(remote_etag) = response
+        .headers()
+        .get("etag")
+        .and_then(|value| value.to_str().ok())
+    {
+        return metadata_value(metadata, "etag").as_deref() == Some(remote_etag);
+    }
+
+    if let Some(remote_modified) = response
+        .headers()
+        .get("last-modified")
+        .and_then(|value| value.to_str().ok())
+    {
+        if let Some(local_modified) = metadata_value(metadata, "last-modified") {
+            return local_modified == remote_modified;
+        }
+    }
+
+    true
+}
+
+#[cfg(windows)]
+fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
+    let info = detect_system()?;
+    if !info.supported {
+        return Err(format!(
+            "当前设备暂不支持：{} / {}。",
+            info.windows, info.architecture
+        ));
+    }
+    if let Some(version) = info.installed {
+        return Ok(format!("检测到官方应用已安装，版本 {}。", version));
+    }
+
+    let (package, metadata) = package_cache_paths()?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_secs(20))
+        .timeout(Duration::from_secs(600))
+        .user_agent(concat!("CodexDesktopInstaller/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| format!("无法初始化下载连接：{}", e))?;
+
+    let cache_is_current = package.exists()
+        && cached_package_is_current(&client, &package, &metadata);
+
+    if cache_is_current {
+        validate_msix(&package, true)
+            .map_err(|e| format!("本地缓存未通过完整性检查：{}。请重新安装以下载新文件。", e))?;
+        let _ = tx.send(Message::UsingCachedPackage);
+    } else {
+        let partial = package.with_extension("msix.part");
+        let _ = fs::remove_file(&partial);
 
         let mut response = client
             .get(PACKAGE_URL)
             .send()
-            .map_err(|e| format!("连接 OpenAI 官方下载源失败：{}", e))?;
+            .map_err(|e| format!("连接 OpenAI 官方下载源失败（persistent.oaistatic.com）：{}。请检查网络或代理设置。", e))?;
 
         if !response.status().is_success() {
-            return Err(format!("官方下载源返回 HTTP {}。", response.status()));
+            return Err(format!("OpenAI 官方下载源返回 HTTP {}。", response.status()));
         }
 
         let total = response.content_length();
-        let mut file =
-            File::create(&package).map_err(|e| format!("无法创建安装包文件：{}", e))?;
+        let etag = response
+            .headers()
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let last_modified = response
+            .headers()
+            .get("last-modified")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+
+        let mut file = File::create(&partial)
+            .map_err(|e| format!("无法创建临时安装包：{}", e))?;
         let mut downloaded = 0_u64;
         let mut buffer = [0_u8; 64 * 1024];
 
         loop {
             let count = response
                 .read(&mut buffer)
-                .map_err(|e| format!("下载中断：{}", e))?;
+                .map_err(|e| format!("下载中断：{}。临时文件不会作为有效缓存使用。", e))?;
             if count == 0 {
                 break;
             }
@@ -494,30 +659,56 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
             .map_err(|e| format!("无法完成安装包写入：{}", e))?;
         drop(file);
 
-        let size = fs::metadata(&package).map(|m| m.len()).unwrap_or(0);
-        if size < 1_048_576 {
-            let _ = fs::remove_file(&package);
-            return Err("下载文件不完整，未达到有效安装包大小。请重试。".into());
-        }
-
-        let _ = tx.send(Message::Installing);
-        let script = r#"$ErrorActionPreference = 'Stop'; $path = Join-Path $env:LOCALAPPDATA 'CodexDesktopInstaller\ChatGPT-x64.msix'; try { Add-AppxPackage -Path $path -ErrorAction Stop; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"#;
-        let install_result = powershell(script);
-        let _ = fs::remove_file(&package);
-        install_result?;
-
-        for _ in 0..20 {
-            thread::sleep(Duration::from_millis(1500));
-            if let Some(version) = detect_installed_version() {
-                return Ok(format!(
-                    "官方桌面应用已安装，版本 {}。现在可以打开应用并选择 Codex。",
-                    version
+        if let Some(expected) = total {
+            if downloaded != expected {
+                let _ = fs::remove_file(&partial);
+                return Err(format!(
+                    "下载大小不匹配：预期 {}，实际 {}。请重新尝试。",
+                    format_bytes(expected),
+                    format_bytes(downloaded)
                 ));
             }
         }
 
-        Err("安装命令已执行，但暂时没有检测到已注册的官方应用。请重新检查，或使用官方安装页面。".into())
+        if let Err(error) = validate_msix(&partial, true) {
+            let _ = fs::remove_file(&partial);
+            return Err(format!("下载文件未通过 MSIX 完整性检查：{}。请重新下载。", error));
+        }
+
+        if package.exists() {
+            fs::remove_file(&package)
+                .map_err(|e| format!("无法替换旧安装包缓存：{}", e))?;
+        }
+        fs::rename(&partial, &package)
+            .map_err(|e| format!("无法保存已验证的安装包缓存：{}", e))?;
+
+        let metadata_text = format!(
+            "etag={}\nlast-modified={}\n",
+            etag, last_modified
+        );
+        let _ = fs::write(&metadata, metadata_text);
     }
+
+    let _ = tx.send(Message::Installing);
+    let script = r#"$ErrorActionPreference = 'Stop'; $path = Join-Path $env:LOCALAPPDATA 'CodexDesktopInstaller\ChatGPT-x64.msix'; try { Add-AppxPackage -Path $path -ErrorAction Stop; exit 0 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }"#;
+    powershell(script)?;
+
+    for _ in 0..20 {
+        thread::sleep(Duration::from_millis(1500));
+        if let Some(version) = detect_installed_version() {
+            return Ok(format!(
+                "官方桌面应用已安装，版本 {}。安装包已保存在本地，下次可直接复用。",
+                version
+            ));
+        }
+    }
+
+    Err("安装命令已执行，但暂时没有检测到已注册的官方应用。已保留本地安装包，可直接重试。".into())
+}
+
+#[cfg(not(windows))]
+fn install_official_app(_tx: &Sender<Message>) -> Result<String, String> {
+    Err("此安装器仅支持 Windows。".into())
 }
 
 #[cfg(windows)]
