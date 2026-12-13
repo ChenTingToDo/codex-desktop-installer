@@ -48,7 +48,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Codex Desktop Installer ${{ github.ref_name }} Preview
+          body_path: RELEASE_NOTES_${{ github.ref_name }}.md
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
           files: |
             target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe
             SHA256SUMS.txt
-          generate_release_notes: true
