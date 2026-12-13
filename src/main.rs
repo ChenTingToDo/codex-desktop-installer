@@ -42,6 +42,7 @@ struct SystemInfo {
 enum Message {
     Checked(Result<SystemInfo, String>),
     Downloading(u64, Option<u64>),
+    VerifyingPackage,
     UsingCachedPackage,
     Installing,
     Finished(Result<String, String>),
@@ -53,6 +54,7 @@ enum State {
     Installed(String),
     CheckingPackage,
     Downloading(u64, Option<u64>),
+    VerifyingPackage,
     UsingCachedPackage,
     Installing,
     Success(String),
@@ -142,6 +144,7 @@ impl Installer {
                 Message::Downloading(done, total) => {
                     self.state = State::Downloading(done, total)
                 }
+                Message::VerifyingPackage => self.state = State::VerifyingPackage,
                 Message::UsingCachedPackage => self.state = State::UsingCachedPackage,
                 Message::Installing => self.state = State::Installing,
                 Message::Finished(Ok(message)) => self.state = State::Success(message),
@@ -260,6 +263,13 @@ impl eframe::App for Installer {
                                 }
                                 ui.add_space(16.0);
                                 ui.label("请保持网络连接，不要关闭安装器。");
+                            }
+                            State::VerifyingPackage => {
+                                ui.add_space(62.0);
+                                ui.spinner();
+                                ui.add_space(14.0);
+                                ui.heading("正在验证安装包…");
+                                ui.label("正在检查 MSIX 内容与文件完整性，请稍候。");
                             }
                             State::UsingCachedPackage => {
                                 ui.add_space(62.0);
@@ -688,6 +698,8 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
         file.sync_all()
             .map_err(|e| format!("无法完成安装包写入：{}", e))?;
         drop(file);
+
+        let _ = tx.send(Message::VerifyingPackage);
 
         if let Some(expected) = total {
             if downloaded != expected {
