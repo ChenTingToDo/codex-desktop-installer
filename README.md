@@ -40,7 +40,7 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 
 | 项目 | 说明 |
 | --- | --- |
-| 下载文件 | \`codex-desktop-installer.exe\` |
+| 下载文件 | `codex-desktop-installer.exe` |
 | 平台 | Windows x64 |
 | 版本状态 | 公开预览版（Preview） |
 | 下载来源 | 本项目 GitHub Releases |
@@ -58,13 +58,15 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 
 ### 下载校验（推荐）
 
-每个正式发布版本都会附带 \`SHA256SUMS.txt\`。下载 EXE 和校验文件后，在 PowerShell 中运行：
+[下载本版本 SHA256SUMS.txt](https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.0/SHA256SUMS.txt)
 
-\`\`\`powershell
-Get-FileHash .\\codex-desktop-installer.exe -Algorithm SHA256
-\`\`\`
+每个发布版本都会附带 `SHA256SUMS.txt`。下载 EXE 和校验文件后，在 PowerShell 中运行：
 
-将终端显示的 SHA256 值与同一 Release 中 \`SHA256SUMS.txt\` 对应文件的值进行比对。如果不一致，请不要运行该文件。
+```powershell
+Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
+```
+
+将终端显示的 SHA256 值与同一 Release 中 `SHA256SUMS.txt` 对应文件的值进行比对。如果不一致，请不要运行该文件。
 
 ## 功能
 
@@ -150,15 +152,15 @@ Get-FileHash .\\codex-desktop-installer.exe -Algorithm SHA256
 
 本地开发需要 Rust stable 和 Windows MSVC C++ Build Tools：
 
-\`\`\`powershell
+```powershell
 cargo build --release --target x86_64-pc-windows-msvc
-\`\`\`
+```
 
 生成路径：
 
-\`\`\`text
+```text
 target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe
-\`\`\`
+```
 
 GitHub Actions 会在 Windows runner 上构建 EXE，并生成 SHA256 校验文件。公开下载请优先使用 **Releases**，不要使用短期有效的 Actions Artifacts 作为长期下载链接。
 
