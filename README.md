@@ -1,63 +1,186 @@
+<div align="center">
+
 # Codex Desktop Installer
 
-面向 Windows 普通用户的轻量级一键安装器。使用 Rust + egui 构建为独立 GUI EXE，下载并安装 OpenAI 官方 Windows 桌面应用，安装后即可在应用中选择 Codex。
+**Windows 官方 ChatGPT / Codex 桌面应用一键安装器**
 
-> 本项目是第三方安装辅助工具，与 OpenAI 无隶属关系。它不提供 Codex 客户端，也不修改官方应用。
+用一个轻量级 EXE，完成环境检测、官方下载、安装验证和应用启动。
 
-## 第一版范围
+[![Build Windows](https://github.com/ChenTingToDo/codex-desktop-installer/actions/workflows/build-windows.yml/badge.svg)](https://github.com/ChenTingToDo/codex-desktop-installer/actions/workflows/build-windows.yml)
+[![Latest Preview](https://img.shields.io/github/v/release/ChenTingToDo/codex-desktop-installer?include_prereleases&label=latest%20preview)](https://github.com/ChenTingToDo/codex-desktop-installer/releases)
+[![Downloads](https://img.shields.io/github/downloads/ChenTingToDo/codex-desktop-installer/total)](https://github.com/ChenTingToDo/codex-desktop-installer/releases)
+![Windows x64](https://img.shields.io/badge/platform-Windows%20x64-0078D4)
+![Rust](https://img.shields.io/badge/built%20with-Rust-orange)
 
-- 检测 Windows 版本、系统架构和官方应用安装状态。
-- 从 OpenAI 官方部署文档提供的最新 x64 MSIX 地址下载。
-- 显示下载进度。
-- 调用 Windows 内置 AppX 部署组件，以当前用户身份安装。
-- 检查安装结果并尝试启动官方应用。
-- 安装失败时提供官方 Windows 安装器入口。
+<br />
 
-不包含 Codex CLI、API Key、模型配置、Skills、MCP、开发环境安装或账号管理。
+<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.0/codex-desktop-installer.exe">
+  <img src="https://img.shields.io/badge/下载%20Windows%20x64-v0.1.0%20Preview-2563EB?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows x64 安装器" />
+</a>
+&nbsp;
+<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases">
+  <img src="https://img.shields.io/badge/所有版本-Releases-475569?style=for-the-badge&logo=github&logoColor=white" alt="查看所有版本" />
+</a>
 
-## 官方来源
+</div>
 
-- Windows 部署文档：https://learn.chatgpt.com/docs/enterprise/windows-deployment
-- 新版桌面应用说明：https://help.openai.com/en/articles/20001276-moving-to-the-new-chatgpt-desktop-app
-- 最新 x64 MSIX：https://persistent.oaistatic.com/codex-app-prod/ChatGPT-x64.msix
-- 官方 Windows 安装器：https://get.microsoft.com/installer/download/9PLM9XGG6VKS?cid=website_cta_psi
-- 官方下载页：https://chatgpt.com/download/
+---
 
-OpenAI 的部署文档说明，上述 MSIX 地址会提供对应架构的最新版本。Windows 的 AppX 部署机制会验证应用包签名；本项目不修改安装包，也不绕过 Windows 安全检查。
+## 这是什么？
+
+Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装辅助工具。
+
+它会从 **OpenAI 官方分发地址**下载并安装官方 ChatGPT Windows 桌面应用。安装完成后，打开 ChatGPT，在应用导航中进入 **Codex** 即可使用。
+
+> **说明：** Codex Desktop Installer 不是 OpenAI 官方产品，不提供或修改 ChatGPT / Codex 客户端。它只负责帮助你获取和安装官方应用。
+
+## 下载与安装
+
+### 当前版本：v0.1.0 Preview
+
+| 项目 | 说明 |
+| --- | --- |
+| 下载文件 | \`codex-desktop-installer.exe\` |
+| 平台 | Windows x64 |
+| 版本状态 | 公开预览版（Preview） |
+| 下载来源 | 本项目 GitHub Releases |
+| 安装来源 | OpenAI 官方 MSIX 分发地址 |
+
+**安装步骤**
+
+1. 点击页面顶部的「下载 Windows x64」按钮，下载 EXE。
+2. 双击运行安装器。
+3. 等待安装器自动检测电脑环境。
+4. 如果尚未安装，点击「立即安装」；如果已经安装，点击「打开 ChatGPT / Codex」。
+5. 安装完成后打开 ChatGPT，在导航中选择 Codex。
+
+无需手动安装开发环境或配置命令行。
+
+### 下载校验（推荐）
+
+每个正式发布版本都会附带 \`SHA256SUMS.txt\`。下载 EXE 和校验文件后，在 PowerShell 中运行：
+
+\`\`\`powershell
+Get-FileHash .\\codex-desktop-installer.exe -Algorithm SHA256
+\`\`\`
+
+将终端显示的 SHA256 值与同一 Release 中 \`SHA256SUMS.txt\` 对应文件的值进行比对。如果不一致，请不要运行该文件。
+
+## 功能
+
+- **自动检测**：识别 Windows 版本、系统架构及官方应用安装状态。
+- **官方下载**：仅从 OpenAI 官方分发地址获取 x64 MSIX 安装包。
+- **下载进度**：显示实际下载进度和已下载大小。
+- **一键安装**：调用 Windows 自带的 AppX 部署组件安装官方应用。
+- **安装验证**：安装后重新检测应用包，避免仅凭命令退出码误报成功。
+- **快速启动**：检测到应用已安装时，可直接打开官方 ChatGPT 桌面应用。
+- **失败回退**：安装失败时提供官方安装页面入口。
 
 ## 系统要求
 
 - Windows 10 build 17763 或更高版本。
-- 第一版仅支持 x64。
-- 需要互联网连接。
-- 不要求用户预装 Node.js、Python、Git、Rust、.NET 或 WebView2。
-- 安装器内部调用 Windows 自带的 Windows PowerShell 和 AppX 部署组件。
+- x64（Intel / AMD）处理器。
+- 可访问 OpenAI 官方下载地址的网络连接。
 
-## 构建
+当前版本暂不支持 Windows ARM64。
 
-开发环境需要 Rust stable 和 Windows MSVC C++ Build Tools。
+## 安全与隐私
 
-```powershell
+- 只下载 OpenAI 官方 MSIX 安装包，不使用来源不明的第三方安装包或镜像。
+- 不修改、重打包或替换官方应用。
+- 不要求输入 ChatGPT 账号、密码或 API Key。
+- 不读取 Cookie、Token 或其他登录凭据。
+- 不上传安装日志或个人文件。
+- 安装由 Windows 自带的 AppX 部署机制完成，不绕过系统安全检查。
+
+### 关于 Windows SmartScreen
+
+当前预览版尚未使用 Authenticode 代码签名证书。首次运行时，Windows 可能显示未知发布者或 SmartScreen 提示。这不代表安装器已经获得微软或 OpenAI 认证。
+
+请只从本仓库 Releases 下载，并建议先核对 SHA256。不要运行来源不明的重新打包版本。
+
+## 常见问题
+
+<details>
+<summary><strong>这是 OpenAI 官方安装器吗？</strong></summary>
+
+不是。这是独立开发的第三方辅助工具。它下载的是 OpenAI 官方桌面应用安装包，项目与 OpenAI 没有隶属或背书关系。
+</details>
+
+<details>
+<summary><strong>安装的是 Codex CLI 吗？</strong></summary>
+
+不是。本项目安装的是官方 ChatGPT Windows 桌面应用，Codex 是该桌面应用提供的功能之一。本项目不安装 Codex CLI。
+</details>
+
+<details>
+<summary><strong>电脑已经安装 ChatGPT，能否直接使用？</strong></summary>
+
+可以。安装器检测到官方应用后，会显示「打开 ChatGPT / Codex」，不会重复下载和安装。
+</details>
+
+<details>
+<summary><strong>安装器需要管理员权限吗？</strong></summary>
+
+安装器使用当前 Windows 用户的 AppX 部署流程。若 Windows 系统针对当前设备或安装包显示权限确认，请按系统提示操作；安装器不会绕过系统授权。
+</details>
+
+<details>
+<summary><strong>下载或安装失败怎么办？</strong></summary>
+
+先检查网络是否能够访问 OpenAI 官方下载地址，再重新尝试。如果仍然失败，可以使用 [OpenAI 官方 Windows 下载入口](https://chatgpt.com/download/) 手动安装，并在本仓库提交 Issue，附上 Windows 版本和错误提示。请勿上传账号凭据或个人文件。
+</details>
+
+<details>
+<summary><strong>为什么 Windows 会提示未知发布者？</strong></summary>
+
+当前预览版尚未进行 Authenticode 代码签名。请核对下载来源和 SHA256；正式面向更广泛用户发布前，会评估代码签名方案。
+</details>
+
+## 已知限制
+
+- 目前只提供 Windows x64 版本。
+- 当前为 v0.1.0 公开预览版，仍需要更多不同 Windows 设备和网络环境的首次安装测试。
+- 当前安装器没有 Authenticode 代码签名。
+- OpenAI 官方下载地址、应用包格式或 Windows 部署策略未来发生变化时，可能需要更新安装器。
+
+## 开发与构建
+
+项目使用 Rust + egui 构建 Windows GUI 程序。
+
+本地开发需要 Rust stable 和 Windows MSVC C++ Build Tools：
+
+\`\`\`powershell
 cargo build --release --target x86_64-pc-windows-msvc
-```
+\`\`\`
 
-生成文件：
+生成路径：
 
-```
+\`\`\`text
 target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe
-```
+\`\`\`
 
-## GitHub Actions
+GitHub Actions 会在 Windows runner 上构建 EXE，并生成 SHA256 校验文件。公开下载请优先使用 **Releases**，不要使用短期有效的 Actions Artifacts 作为长期下载链接。
 
-推送到 main 或手动触发 Actions 会构建 Windows x64 EXE，并上传为 30 天有效的构建制品。推送 v 开头的 tag 会自动创建 GitHub Release 并附上 EXE 与 SHA256 校验文件。
+## 问题反馈
 
-## 发布前检查
+遇到安装问题或发现 Bug，请前往 [Issues](https://github.com/ChenTingToDo/codex-desktop-installer/issues) 提交反馈。建议提供：
 
-- 在干净的 Windows 10/11 x64 设备上测试安装、重复运行、启动和失败恢复。
-- 验证不同网络环境下的下载行为。
-- 正式向客户分发前，建议使用代码签名证书对 EXE 进行 Authenticode 签名。
-- 当前版本尚未经过 Windows 真机安装验证；请以 GitHub Actions 构建和后续实机测试结果为准。
+- Windows 版本与系统架构
+- 安装器版本
+- 出错时所在步骤
+- 完整错误提示（注意隐藏个人路径或隐私信息）
 
-## 隐私
+## 免责声明
 
-本程序不收集 ChatGPT 账号、密码、Cookie、Token、API Key 或个人文件，不上传安装日志。下载仅访问 OpenAI 官方 MSIX 地址；安装由 Windows 自带的 AppX 部署机制完成。
+本项目为独立第三方工具，与 OpenAI、Microsoft 均无隶属关系。ChatGPT、Codex 及相关商标归各自权利人所有。用户应遵守 OpenAI 产品适用地区、账户及服务条款。
+
+---
+
+<div align="center">
+
+**如果这个小工具对你有帮助，欢迎 Star。**
+
+[GitHub Repository](https://github.com/ChenTingToDo/codex-desktop-installer) · [Releases](https://github.com/ChenTingToDo/codex-desktop-installer/releases) · [Issues](https://github.com/ChenTingToDo/codex-desktop-installer/issues)
+
+</div>
