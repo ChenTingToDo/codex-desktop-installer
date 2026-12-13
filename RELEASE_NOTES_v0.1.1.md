@@ -17,7 +17,7 @@
 ## 缓存位置
 
 ```text
-%LOCALAPPDATA%\\CodexDesktopInstaller\\ChatGPT-x64.msix
+%LOCALAPPDATA%\CodexDesktopInstaller\ChatGPT-x64.msix
 ```
 
 ## 下载来源
