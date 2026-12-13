@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
+use sha2::{Digest, Sha256};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -519,6 +520,23 @@ fn validate_msix(path: &Path, verify_all_entries: bool) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|e| format!("无法读取安装包进行校验：{}", e))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 1024 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|e| format!("计算安装包 SHA256 失败：{}", e))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+#[cfg(windows)]
 fn metadata_value(metadata: &Path, key: &str) -> Option<String> {
     fs::read_to_string(metadata).ok().and_then(|text| {
         text.lines()
@@ -535,6 +553,18 @@ fn cached_package_is_current(
     metadata: &Path,
 ) -> bool {
     if validate_msix(package, false).is_err() {
+        return false;
+    }
+
+    let expected_hash = match metadata_value(metadata, "sha256") {
+        Some(hash) => hash,
+        None => return false,
+    };
+    let actual_hash = match sha256_file(package) {
+        Ok(hash) => hash,
+        Err(_) => return false,
+    };
+    if !actual_hash.eq_ignore_ascii_case(&expected_hash) {
         return false;
     }
 
@@ -607,10 +637,14 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
         && cached_package_is_current(&client, &package, &metadata);
 
     if cache_is_current {
-        validate_msix(&package, true)
-            .map_err(|e| format!("本地缓存未通过完整性检查：{}。请重新安装以下载新文件。", e))?;
+        validate_msix(&package, false)
+            .map_err(|e| format!("本地缓存结构异常：{}。请重新下载。", e))?;
         let _ = tx.send(Message::UsingCachedPackage);
     } else {
+        if package.exists() {
+            let _ = fs::remove_file(&package);
+        }
+        let _ = fs::remove_file(&metadata);
         let partial = package.with_extension("msix.part");
         let _ = fs::remove_file(&partial);
 
@@ -674,6 +708,7 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
             let _ = fs::remove_file(&partial);
             return Err(format!("下载文件未通过 MSIX 完整性检查：{}。请重新下载。", error));
         }
+        let sha256 = sha256_file(&partial)?;
 
         if package.exists() {
             fs::remove_file(&package)
@@ -683,8 +718,8 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
             .map_err(|e| format!("无法保存已验证的安装包缓存：{}", e))?;
 
         let metadata_text = format!(
-            "etag={}\nlast-modified={}\n",
-            etag, last_modified
+            "etag={}\nlast-modified={}\nsha256={}\n",
+            etag, last_modified, sha256
         );
         let _ = fs::write(&metadata, metadata_text);
     }
