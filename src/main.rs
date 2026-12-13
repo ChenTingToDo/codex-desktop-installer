@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use eframe::egui::{self, Color32, RichText, Vec2};
+use eframe::egui::{self, Color32, RichText};
 use reqwest::blocking::Client;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -221,13 +221,13 @@ impl eframe::App for Installer {
                                 ui.heading("正在下载官方安装包…");
                                 ui.add_space(24.0);
                                 if let Some(total) = total.filter(|n| *n > 0) {
-                                    let progress = (*done as f32 / *total as f32).clamp(0.0, 1.0);
+                                    let progress = (*done as f32 / total as f32).clamp(0.0, 1.0);
                                     ui.add(
                                         egui::ProgressBar::new(progress)
                                             .desired_width(340.0)
                                             .show_percentage(),
                                     );
-                                    ui.label(format!("{} / {}", format_bytes(*done), format_bytes(*total)));
+                                    ui.label(format!("{} / {}", format_bytes(*done), format_bytes(total)));
                                 } else {
                                     ui.spinner();
                                     ui.label(format!("已下载 {}", format_bytes(*done)));
