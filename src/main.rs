@@ -153,6 +153,14 @@ impl eframe::App for Installer {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut action = None;
 
+        // Paint the complete client area so unused space never exposes the
+        // renderer's black clear color (visible as a strip at the bottom).
+        ui.painter().rect_filled(
+            ui.max_rect(),
+            0.0,
+            Color32::from_rgb(246, 248, 252),
+        );
+
         egui::Frame::new()
             .fill(Color32::from_rgb(246, 248, 252))
             .inner_margin(egui::Margin::same(28))
@@ -529,6 +537,9 @@ fn main() -> eframe::Result<()> {
             .with_inner_size([620.0, 650.0])
             .with_min_inner_size([560.0, 600.0])
             .with_resizable(false),
+        // eframe 0.37's system font provider supplies missing CJK glyphs
+        // from fonts installed in Windows (e.g. Microsoft YaHei).
+        system_font_fallback: true,
         ..Default::default()
     };
 
