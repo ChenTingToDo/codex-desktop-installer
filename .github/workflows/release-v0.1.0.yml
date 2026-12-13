@@ -19,6 +19,9 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      - name: Checkout release notes and workflow source
+        uses: actions/checkout@v4
+
       - name: Download the verified build artifact
         uses: actions/download-artifact@v4
         with:
