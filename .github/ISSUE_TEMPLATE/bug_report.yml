@@ -1,0 +1,74 @@
+name: Bug report
+description: 报告安装器无法启动、下载或安装的问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请确认你使用的是本仓库 Releases 中的版本。
+        **不要提交 ChatGPT 密码、Cookie、Token、API Key 或包含个人隐私的截图。**
+  - type: input
+    id: installer_version
+    attributes:
+      label: 安装器版本
+      description: 例如 v0.1.0 Preview
+      placeholder: v0.1.0 Preview
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows 版本
+      description: 可在“设置 → 系统 → 关于”中查看
+      placeholder: Windows 11 24H2 / Windows 10 22H2
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: 系统架构
+      options:
+        - x64
+        - ARM64
+        - 不确定
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 出现问题的步骤
+      options:
+        - 安装器无法启动
+        - 环境检测
+        - 下载官方安装包
+        - 安装官方应用
+        - 安装完成后检测
+        - 打开 ChatGPT / Codex
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 我原本希望发生什么？
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际情况与错误提示
+      description: 请尽量粘贴完整错误文本；提交前隐藏个人路径和隐私信息。
+      placeholder: 实际发生了什么？
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开安装器
+        2. 点击……
+        3. 出现……
+    validations:
+      required: false
