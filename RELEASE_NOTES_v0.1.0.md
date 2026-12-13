@@ -18,16 +18,16 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| \`codex-desktop-installer.exe\` | Windows x64 安装器 |
-| \`SHA256SUMS.txt\` | 安装器 SHA256 校验值 |
+| `codex-desktop-installer.exe` | Windows x64 安装器 |
+| `SHA256SUMS.txt` | 安装器 SHA256 校验值 |
 
 建议下载 EXE 与校验文件后，使用 PowerShell 验证：
 
-\`\`\`powershell
-Get-FileHash .\\codex-desktop-installer.exe -Algorithm SHA256
-\`\`\`
+```powershell
+Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
+```
 
-将结果与本 Release 的 \`SHA256SUMS.txt\` 比对。若不一致，请不要运行。
+将结果与本 Release 的 `SHA256SUMS.txt` 比对。若不一致，请不要运行。
 
 ## 系统要求
 
