@@ -641,10 +641,6 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
             .map_err(|e| format!("本地缓存结构异常：{}。请重新下载。", e))?;
         let _ = tx.send(Message::UsingCachedPackage);
     } else {
-        if package.exists() {
-            let _ = fs::remove_file(&package);
-        }
-        let _ = fs::remove_file(&metadata);
         let partial = package.with_extension("msix.part");
         let _ = fs::remove_file(&partial);
 
@@ -710,12 +706,23 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
         }
         let sha256 = sha256_file(&partial)?;
 
-        if package.exists() {
-            fs::remove_file(&package)
-                .map_err(|e| format!("无法替换旧安装包缓存：{}", e))?;
+        let backup = package.with_extension("msix.backup");
+        let _ = fs::remove_file(&backup);
+        let had_previous_cache = package.exists();
+        if had_previous_cache {
+            fs::rename(&package, &backup)
+                .map_err(|e| format!("无法暂存旧安装包缓存：{}", e))?;
         }
-        fs::rename(&partial, &package)
-            .map_err(|e| format!("无法保存已验证的安装包缓存：{}", e))?;
+
+        if let Err(error) = fs::rename(&partial, &package) {
+            if had_previous_cache {
+                let _ = fs::rename(&backup, &package);
+            }
+            return Err(format!("无法保存已验证的安装包缓存：{}", error));
+        }
+        if had_previous_cache {
+            let _ = fs::remove_file(&backup);
+        }
 
         let metadata_text = format!(
             "etag={}\nlast-modified={}\nsha256={}\n",
