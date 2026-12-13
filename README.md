@@ -14,8 +14,8 @@
 
 <br />
 
-<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.0/codex-desktop-installer.exe">
-  <img src="https://img.shields.io/badge/下载%20Windows%20x64-v0.1.0%20Preview-2563EB?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows x64 安装器" />
+<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.1/codex-desktop-installer.exe">
+  <img src="https://img.shields.io/badge/下载%20Windows%20x64-v0.1.1%20Preview-2563EB?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows x64 安装器" />
 </a>
 &nbsp;
 <a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases">
@@ -36,7 +36,7 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 
 ## 下载与安装
 
-### 当前版本：v0.1.0 Preview
+### 当前版本：v0.1.1 Preview
 
 | 项目 | 说明 |
 | --- | --- |
@@ -56,9 +56,21 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 
 无需手动安装开发环境或配置命令行。
 
+### 安装包缓存
+
+下载完成并通过完整性检查后，安装包会保留在当前 Windows 用户目录：
+
+```text
+%LOCALAPPDATA%\\CodexDesktopInstaller\\ChatGPT-x64.msix
+```
+
+再次运行安装器时，会先检查本地缓存，并尝试通过官方 HTTP 元数据判断是否有新版。缓存有效且没有检测到更新时，会直接复用，不重复下载。若下载中断或文件校验失败，临时文件不会被当作有效缓存。
+
+如果官方源暂时无法连接，但本地已有完整缓存，安装器仍可尝试使用缓存安装。
+
 ### 下载校验（推荐）
 
-[下载本版本 SHA256SUMS.txt](https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.0/SHA256SUMS.txt)
+[下载本版本 SHA256SUMS.txt](https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.1/SHA256SUMS.txt)
 
 每个发布版本都会附带 `SHA256SUMS.txt`。下载 EXE 和校验文件后，在 PowerShell 中运行：
 
@@ -75,6 +87,10 @@ Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
 - **下载进度**：显示实际下载进度和已下载大小。
 - **一键安装**：调用 Windows 自带的 AppX 部署组件安装官方应用。
 - **安装验证**：安装后重新检测应用包，避免仅凭命令退出码误报成功。
+- **安装包缓存**：保留已验证的官方 MSIX，重试或再次安装时避免重复下载。
+- **缓存完整性检查**：检查 MSIX 结构、应用清单、签名文件、ZIP 内容校验及本地 SHA256。
+- **版本检查**：网络可用时通过官方地址的 HTTP 元数据判断缓存是否需要更新；网络不可用时可复用有效缓存。
+- **系统代理支持**：支持 reqwest 提供的系统代理配置，并可在没有缓存时直连官方源。
 - **快速启动**：检测到应用已安装时，可直接打开官方 ChatGPT 桌面应用。
 - **失败回退**：安装失败时提供官方安装页面入口。
 
@@ -139,10 +155,16 @@ Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
 当前预览版尚未进行 Authenticode 代码签名。请核对下载来源和 SHA256；正式面向更广泛用户发布前，会评估代码签名方案。
 </details>
 
+<details>
+<summary><strong>可以把 ChatGPT / Codex 安装到自定义文件夹吗？</strong></summary>
+
+当前安装器使用 Windows MSIX 部署机制。应用实际安装位置由 Windows 的应用包卷管理，不能像普通 EXE 程序一样指定任意文件夹。Windows 支持管理其他应用包卷，但是否能用于该应用需要单独验证。安装器下载缓存位置与应用实际安装位置是两回事。
+</details>
+
 ## 已知限制
 
 - 目前只提供 Windows x64 版本。
-- 当前为 v0.1.0 公开预览版，仍需要更多不同 Windows 设备和网络环境的首次安装测试。
+- 当前为 v0.1.1 公开预览版，仍需要更多不同 Windows 设备和网络环境的首次安装测试。
 - 当前安装器没有 Authenticode 代码签名。
 - OpenAI 官方下载地址、应用包格式或 Windows 部署策略未来发生变化时，可能需要更新安装器。
 
