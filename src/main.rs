@@ -758,7 +758,7 @@ fn install_with_elevation(package: &Path) -> Result<(), String> {
     let _ = fs::remove_file(&result_path);
 
     let child_script = format!(
-        "$ErrorActionPreference = 'Stop'; $expectedSid = {}; $packagePath = {}; $resultPath = {}; $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; if ($currentSid -ne $expectedSid) {{ exit 31 }}; try {{ Add-AppxPackage -Path $packagePath -ErrorAction Stop; exit 0 }} catch {{ $hr = '0x{0:X8}' -f $_.Exception.HResult; $detail = ('HRESULT=' + $hr + [Environment]::NewLine + $_.Exception.ToString()); try {{ Set-Content -LiteralPath $resultPath -Value $detail -Encoding UTF8 }} catch {{}}; exit 1 }}",
+        "$ErrorActionPreference = 'Stop'; $expectedSid = {}; $packagePath = {}; $resultPath = {}; $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; if ($currentSid -ne $expectedSid) {{ exit 31 }}; try {{ Add-AppxPackage -Path $packagePath -ErrorAction Stop; exit 0 }} catch {{ $hr = '0x{{0:X8}}' -f $_.Exception.HResult; $detail = ('HRESULT=' + $hr + [Environment]::NewLine + $_.Exception.ToString()); try {{ Set-Content -LiteralPath $resultPath -Value $detail -Encoding UTF8 }} catch {{}}; exit 1 }}",
         ps_quote(expected_sid),
         ps_quote(&package.to_string_lossy()),
         ps_quote(&result_path.to_string_lossy())
