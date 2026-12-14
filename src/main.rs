@@ -1004,6 +1004,21 @@ fn install_official_app(tx: &Sender<Message>) -> Result<String, String> {
             .map_err(|e| format!("安装包已下载，但无法保存缓存校验信息：{}", e))?;
     }
 
+    // Final fail-safe check: the app may have been installed while the
+    // cache was checked or the package was downloading.
+    match detect_installed_status() {
+        AppInstallStatus::Installed(version) => {
+            return Ok(format!("检测到官方应用已安装，版本 {}。无需重复安装。", version));
+        }
+        AppInstallStatus::NotInstalled => {}
+        AppInstallStatus::DetectionFailed(error) => {
+            return Err(format!(
+                "安装前无法再次确认 Codex 是否已安装，因此没有执行安装。安装包已保留。\n{}",
+                error
+            ));
+        }
+    }
+
     let _ = tx.send(Message::Installing);
     let script = r#"
 $ErrorActionPreference = 'Stop'
