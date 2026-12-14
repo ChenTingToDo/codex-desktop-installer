@@ -517,17 +517,39 @@ try {
 "#;
 
     let mut last_error = String::from("Windows 没有返回可识别的应用检测结果。");
+    let mut consecutive_not_installed = 0_u8;
+
     for attempt in 0..4 {
         match powershell(script) {
             Ok(output) => match parse_app_status_output(&output) {
-                Ok(status) => return status,
-                Err(error) => last_error = error,
+                Ok(AppInstallStatus::Installed(version)) => {
+                    return AppInstallStatus::Installed(version);
+                }
+                Ok(AppInstallStatus::NotInstalled) => {
+                    consecutive_not_installed += 1;
+                    if consecutive_not_installed >= 2 {
+                        return AppInstallStatus::NotInstalled;
+                    }
+                    last_error = "首次查询未发现 Codex，正在进行二次确认，暂不开始下载。".into();
+                }
+                Ok(AppInstallStatus::DetectionFailed(error)) => {
+                    consecutive_not_installed = 0;
+                    last_error = error;
+                }
+                Err(error) => {
+                    consecutive_not_installed = 0;
+                    last_error = error;
+                }
             },
-            Err(error) => last_error = error,
+            Err(error) => {
+                consecutive_not_installed = 0;
+                last_error = error;
+            }
         }
 
         if attempt < 3 {
-            thread::sleep(Duration::from_millis(450 * (1 << attempt)));
+            let delay_ms = 450_u64 << attempt;
+            thread::sleep(Duration::from_millis(delay_ms));
         }
     }
 
