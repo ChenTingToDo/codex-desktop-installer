@@ -1,0 +1,60 @@
+name: Release v0.1.2 Preview
+
+on:
+  push:
+    branches:
+      - release/v0.1.2
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-v0.1.2
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    name: Test, build and publish Windows x64 installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: cargo test --target x86_64-pc-windows-msvc
+
+      - name: Build standalone EXE
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe"
+          if (!(Test-Path $exe)) {
+            throw "Expected installer EXE was not produced."
+          }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  codex-desktop-installer.exe" | Out-File -Encoding ascii SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.2
+          target_commitish: release/v0.1.2
+          name: Codex Desktop Installer v0.1.2 Preview
+          body_path: RELEASE_NOTES_v0.1.2.md
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            target/x86_64-pc-windows-msvc/release/codex-desktop-installer.exe
+            SHA256SUMS.txt
