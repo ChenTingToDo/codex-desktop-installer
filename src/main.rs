@@ -1040,6 +1040,7 @@ try {
         Err(error) if is_admin_required_error(&error) => {
             let _ = tx.send(Message::RequestingAdmin);
             install_with_elevation(&package)?;
+            let _ = tx.send(Message::Installing);
         }
         Err(error) => return Err(error),
     }
