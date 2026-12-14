@@ -14,8 +14,8 @@
 
 <br />
 
-<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.1/codex-desktop-installer.exe">
-  <img src="https://img.shields.io/badge/下载%20Windows%20x64-v0.1.1%20Preview-2563EB?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows x64 安装器" />
+<a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.2/codex-desktop-installer.exe">
+  <img src="https://img.shields.io/badge/下载%20Windows%20x64-v0.1.2%20Preview-2563EB?style=for-the-badge&logo=windows&logoColor=white" alt="下载 Windows x64 安装器" />
 </a>
 &nbsp;
 <a href="https://github.com/ChenTingToDo/codex-desktop-installer/releases">
@@ -30,13 +30,13 @@
 
 Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装辅助工具。
 
-它会从 **OpenAI 官方分发地址**下载并安装官方 ChatGPT Windows 桌面应用。安装完成后，打开 ChatGPT，在应用导航中进入 **Codex** 即可使用。
+它会从 **OpenAI 官方分发地址**下载并安装官方 ChatGPT Windows 桌面应用。安装完成后，打开 ChatGPT，在应用导航中进入 **Codex** 即可使用。安装器默认普通权限运行；只有 Windows 明确返回需要管理员权限的打包服务错误时，才会请求 UAC 授权。
 
 > **说明：** Codex Desktop Installer 不是 OpenAI 官方产品，不提供或修改 ChatGPT / Codex 客户端。它只负责帮助你获取和安装官方应用。
 
 ## 下载与安装
 
-### 当前版本：v0.1.1 Preview
+### 当前版本：v0.1.2 Preview
 
 | 项目 | 说明 |
 | --- | --- |
@@ -64,13 +64,13 @@ Codex Desktop Installer 是一个面向 Windows 普通用户的第三方安装�
 %LOCALAPPDATA%\CodexDesktopInstaller\ChatGPT-x64.msix
 ```
 
-再次运行安装器时，会先检查本地缓存，并尝试通过官方 HTTP 元数据判断是否有新版。缓存有效且没有检测到更新时，会直接复用，不重复下载。若下载中断或文件校验失败，临时文件不会被当作有效缓存。
+再次运行安装器时，会先确认当前 Windows 用户是否已安装应用。若检测成功且已安装，直接显示启动入口，不访问下载源；若检测失败，会重试并暂停，不会开始下载。只有明确确认未安装时，才检查本地缓存和官方 HTTP 元数据。缓存有效且没有检测到更新时，会直接复用，不重复下载。若下载中断或文件校验失败，临时文件不会被当作有效缓存。
 
 如果官方源暂时无法连接，但本地已有完整缓存，安装器仍可尝试使用缓存安装。
 
 ### 下载校验（推荐）
 
-[下载本版本 SHA256SUMS.txt](https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.1/SHA256SUMS.txt)
+[下载本版本 SHA256SUMS.txt](https://github.com/ChenTingToDo/codex-desktop-installer/releases/download/v0.1.2/SHA256SUMS.txt)
 
 每个发布版本都会附带 `SHA256SUMS.txt`。下载 EXE 和校验文件后，在 PowerShell 中运行：
 
@@ -82,10 +82,12 @@ Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
 
 ## 功能
 
-- **自动检测**：识别 Windows 版本、系统架构及官方应用安装状态。
+- **可靠检测**：区分已安装、确认未安装和检测失败；检测失败时自动重试并暂停下载，避免误判。
 - **官方下载**：仅从 OpenAI 官方分发地址获取 x64 MSIX 安装包。
 - **下载进度**：显示实际下载进度和已下载大小。
 - **一键安装**：调用 Windows 自带的 AppX 部署组件安装官方应用。
+- **按需管理员授权**：默认普通权限安装；仅遇到 `0x80073D28` 时请求 UAC，不强制整个安装器以管理员身份运行。
+- **账户安全检查**：若 UAC 使用了不同管理员账户，会阻止应用被静默安装到错误的用户账户。
 - **安装验证**：安装后重新检测应用包，避免仅凭命令退出码误报成功。
 - **安装包缓存**：保留已验证的官方 MSIX，重试或再次安装时避免重复下载。
 - **缓存完整性检查**：检查 MSIX 结构、应用清单、签名文件、ZIP 内容校验及本地 SHA256。
@@ -140,7 +142,7 @@ Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
 <details>
 <summary><strong>安装器需要管理员权限吗？</strong></summary>
 
-安装器使用当前 Windows 用户的 AppX 部署流程。若 Windows 系统针对当前设备或安装包显示权限确认，请按系统提示操作；安装器不会绕过系统授权。
+安装器默认以当前 Windows 用户权限运行。只有 Windows 明确返回打包服务需要管理员权限（`0x80073D28`）时，才会弹出 UAC。若系统要求输入另一个管理员账户，安装器会检查账户 SID；发现不是当前登录账户时会停止，避免把应用装到其他账户。
 </details>
 
 <details>
@@ -164,7 +166,7 @@ Get-FileHash .\codex-desktop-installer.exe -Algorithm SHA256
 ## 已知限制
 
 - 目前只提供 Windows x64 版本。
-- 当前为 v0.1.1 公开预览版，仍需要更多不同 Windows 设备和网络环境的首次安装测试。
+- 当前为 v0.1.2 公开预览版；自动 UAC 流程仍需在不同 Windows 账户类型和设备上实测。
 - 当前安装器没有 Authenticode 代码签名。
 - OpenAI 官方下载地址、应用包格式或 Windows 部署策略未来发生变化时，可能需要更新安装器。
 
