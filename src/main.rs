@@ -467,6 +467,25 @@ fn powershell(script: &str) -> Result<String, String> {
     }
 }
 
+fn parse_app_status_output(output: &str) -> Result<AppInstallStatus, String> {
+    let output = output.trim();
+    if output == "NOT_INSTALLED" {
+        return Ok(AppInstallStatus::NotInstalled);
+    }
+    if let Some(version) = output.strip_prefix("INSTALLED|") {
+        let version = version.trim();
+        if !version.is_empty() {
+            return Ok(AppInstallStatus::Installed(version.to_string()));
+        }
+        return Err("Windows 返回了已安装标记，但没有返回应用版本。".into());
+    }
+    Err(if output.is_empty() {
+        "Windows 应用检测命令没有返回结果。".into()
+    } else {
+        format!("Windows 返回了无法识别的检测结果：{}", output)
+    })
+}
+
 #[cfg(windows)]
 fn detect_installed_status() -> AppInstallStatus {
     let script = r#"
@@ -487,23 +506,10 @@ try {
     let mut last_error = String::from("Windows 没有返回可识别的应用检测结果。");
     for attempt in 0..3 {
         match powershell(script) {
-            Ok(output) if output.trim() == "NOT_INSTALLED" => {
-                return AppInstallStatus::NotInstalled;
-            }
-            Ok(output) if output.trim().starts_with("INSTALLED|") => {
-                let version = output.trim()["INSTALLED|".len()..].trim().to_string();
-                if !version.is_empty() {
-                    return AppInstallStatus::Installed(version);
-                }
-                last_error = "Windows 返回了已安装标记，但没有返回应用版本。".into();
-            }
-            Ok(output) => {
-                last_error = if output.trim().is_empty() {
-                    "Windows 应用检测命令没有返回结果。".into()
-                } else {
-                    format!("Windows 返回了无法识别的检测结果：{}", output.trim())
-                };
-            }
+            Ok(output) => match parse_app_status_output(&output) {
+                Ok(status) => return status,
+                Err(error) => last_error = error,
+            },
             Err(error) => last_error = error,
         }
 
@@ -726,7 +732,6 @@ fn cached_package_is_current(
     true
 }
 
-#[cfg(windows)]
 fn is_admin_required_error(error: &str) -> bool {
     let upper = error.to_ascii_uppercase();
     upper.contains("0X80073D28")
@@ -753,7 +758,7 @@ fn install_with_elevation(package: &Path) -> Result<(), String> {
     let _ = fs::remove_file(&result_path);
 
     let child_script = format!(
-        "$ErrorActionPreference = 'Stop'; $expectedSid = {}; $packagePath = {}; $resultPath = {}; $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; if ($currentSid -ne $expectedSid) {{ exit 31 }}; try {{ Add-AppxPackage -Path $packagePath -ErrorAction Stop; Set-Content -LiteralPath $resultPath -Value 'INSTALL_OK' -Encoding UTF8; exit 0 }} catch {{ $hr = '0x{0:X8}' -f $_.Exception.HResult; $detail = ('HRESULT=' + $hr + [Environment]::NewLine + $_.Exception.ToString()); Set-Content -LiteralPath $resultPath -Value $detail -Encoding UTF8; exit 1 }}",
+        "$ErrorActionPreference = 'Stop'; $expectedSid = {}; $packagePath = {}; $resultPath = {}; $currentSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; if ($currentSid -ne $expectedSid) {{ exit 31 }}; try {{ Add-AppxPackage -Path $packagePath -ErrorAction Stop; exit 0 }} catch {{ $hr = '0x{0:X8}' -f $_.Exception.HResult; $detail = ('HRESULT=' + $hr + [Environment]::NewLine + $_.Exception.ToString()); try {{ Set-Content -LiteralPath $resultPath -Value $detail -Encoding UTF8 }} catch {{}}; exit 1 }}",
         ps_quote(expected_sid),
         ps_quote(&package.to_string_lossy()),
         ps_quote(&result_path.to_string_lossy())
@@ -780,6 +785,10 @@ fn install_with_elevation(package: &Path) -> Result<(), String> {
         0 => Ok(()),
         31 => Err("Windows 要求管理员授权，但弹出的管理员账户与当前登录账户不同。为避免把 Codex 安装到另一个账户，安装器已停止。请使用当前账户的管理员授权，或联系管理员协助安装。安装包已保留。".into()),
         _ => {
+            if let AppInstallStatus::Installed(_) = detect_installed_status() {
+                let _ = fs::remove_file(&result_path);
+                return Ok(());
+            }
             let detail = fs::read_to_string(&result_path).unwrap_or_default();
             let _ = fs::remove_file(&result_path);
             if detail.trim().is_empty() {
@@ -1027,3 +1036,40 @@ fn main() -> eframe::Result<()> {
         Box::new(|cc| Ok(Box::new(Installer::new(cc)))),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_installed_app_version() {
+        match parse_app_status_output("INSTALLED|26.1209.5187.0\r\n").unwrap() {
+            AppInstallStatus::Installed(version) => assert_eq!(version, "26.1209.5187.0"),
+            _ => panic!("expected Installed"),
+        }
+    }
+
+    #[test]
+    fn parses_confirmed_not_installed() {
+        assert!(matches!(
+            parse_app_status_output("NOT_INSTALLED\n").unwrap(),
+            AppInstallStatus::NotInstalled
+        ));
+    }
+
+    #[test]
+    fn rejects_empty_or_unknown_detection_output() {
+        assert!(parse_app_status_output("").is_err());
+        assert!(parse_app_status_output("PowerShell error").is_err());
+        assert!(parse_app_status_output("INSTALLED|").is_err());
+    }
+
+    #[test]
+    fn requests_elevation_only_for_packaged_service_privilege_error() {
+        assert!(is_admin_required_error("HRESULT=0x80073D28"));
+        assert!(is_admin_required_error("ERROR_PACKAGED_SERVICE_REQUIRES_ADMIN_PRIVILEGES"));
+        assert!(!is_admin_required_error("HRESULT=0x80070005"));
+        assert!(!is_admin_required_error("network timeout"));
+    }
+}
+
