@@ -490,9 +490,22 @@ fn parse_app_status_output(output: &str) -> Result<AppInstallStatus, String> {
 fn detect_installed_status() -> AppInstallStatus {
     let script = r#"
 try {
-    $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop)
-    if ($packages.Count -gt 0) {
-        [Console]::Out.WriteLine(('INSTALLED|' + [string]$packages[0].Version))
+    # Enumerate the current user's AppX inventory first. A successful empty
+    # filtered query alone is not enough to prove that package detection worked.
+    $allPackages = @(Get-AppxPackage -ErrorAction Stop)
+    if ($allPackages.Count -eq 0) {
+        throw 'The current user AppX inventory was empty; installation state is unknown.'
+    }
+
+    $package = $allPackages |
+        Where-Object {
+            $_.Name -eq 'OpenAI.Codex' -or
+            $_.PackageFamilyName -like 'OpenAI.Codex_*'
+        } |
+        Select-Object -First 1
+
+    if ($null -ne $package) {
+        [Console]::Out.WriteLine(('INSTALLED|' + [string]$package.Version))
     } else {
         [Console]::Out.WriteLine('NOT_INSTALLED')
     }
@@ -504,7 +517,7 @@ try {
 "#;
 
     let mut last_error = String::from("Windows 没有返回可识别的应用检测结果。");
-    for attempt in 0..3 {
+    for attempt in 0..4 {
         match powershell(script) {
             Ok(output) => match parse_app_status_output(&output) {
                 Ok(status) => return status,
@@ -513,8 +526,8 @@ try {
             Err(error) => last_error = error,
         }
 
-        if attempt < 2 {
-            thread::sleep(Duration::from_millis(350 * (attempt + 1)));
+        if attempt < 3 {
+            thread::sleep(Duration::from_millis(450 * (1 << attempt)));
         }
     }
 
