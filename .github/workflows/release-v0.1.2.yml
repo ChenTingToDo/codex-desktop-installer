@@ -22,7 +22,7 @@ jobs:
       - name: Checkout release notes
         uses: actions/checkout@v4
 
-      # The source.rs and Cargo.toml blobs on this release branch match the
+      # The src/main.rs and Cargo.toml blobs on this release branch match the
       # main-branch commit whose Windows tests and release build passed.
       - name: Download the successful Windows build artifact
         uses: actions/download-artifact@v4
